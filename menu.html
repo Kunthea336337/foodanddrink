@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menu – order and review</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared.css">
+<style>
+#loadErr:empty{display:none}
+.top .tag{margin:4px 0 0;opacity:.92}
+.top{background-size:cover;background-position:center}
+.top.big{padding:64px 20px 22px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 14px;scrollbar-width:none}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:7px 16px;cursor:pointer;font-weight:600;white-space:nowrap}
+.chip.on{background:var(--brand);color:var(--on-brand);border-color:transparent}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;gap:14px}
+.card.off{opacity:.55}
+.pic{flex:none;width:84px;height:84px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:38px;background:var(--warn-bg);overflow:hidden}
+.pic img{width:100%;height:100%;object-fit:cover;display:block}
+.card h3{font-size:18px}.card p{margin:2px 0 6px;color:var(--muted);font-size:14px}
+.body{flex:1;min-width:0;display:flex;flex-direction:column}
+.price{font-weight:700;font-size:17px}.stars{color:var(--gold);font-weight:700;font-size:14px}
+.qty{display:flex;align-items:center;gap:8px}
+.qty button{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--surface);font-size:18px;font-weight:700;cursor:pointer}
+.qty b{min-width:20px;text-align:center}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);padding:12px 20px;z-index:20}
+.bar .in{max-width:1000px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.track{background:var(--good-bg);color:var(--good);border-radius:12px;padding:10px 14px;margin-bottom:14px;font-weight:600}
+.star-pick button{background:none;border:0;font-size:30px;cursor:pointer;color:var(--muted);opacity:.4;padding:0 2px}.star-pick button.on{color:var(--gold);opacity:1}
+.rev{border-top:1px solid var(--line);padding:10px 0}
+.line{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0}
+</style>
+</head>
+<body>
+<header class="top" id="hdr"><div class="in"><div><h1 id="name">Menu</h1><p class="tag" id="tag" hidden></p></div><span class="pill" id="tbl" hidden></span></div></header>
+<main class="wrap">
+  <div class="track" id="track" hidden></div>
+  <p class="err" id="loadErr"></p>
+  <div class="chips" id="chips"></div>
+  <div class="grid" id="grid"></div>
+</main>
+<div class="bar" id="bar" hidden><div class="in"><div><b id="cnt"></b> <span class="muted">· total</span> <b id="tot"></b></div><button class="btn gold" id="viewCart">View order</button></div></div>
+<div class="modal" id="modal" hidden><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="local-api.js"></script>
+<script>
+var $=function(q){return document.querySelector(q)};
+function esc(t){return String(t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function money(n){return '$'+(Math.round(n*100)/100).toFixed(2)}
+var ICON={Starters:'🥗',Mains:'🍲',Noodles:'🍜',Drinks:'🥤',Dessert:'🍨'};
+var menu={items:[],ratings:{},settings:{}},cart={},cat='All',busy=false;
+var table=(new URLSearchParams(location.search).get('table')||'').slice(0,10);
+var saved={};try{saved=JSON.parse(localStorage.getItem('mn-cust'))||{}}catch(e){}
+var last=null;try{last=JSON.parse(localStorage.getItem('mn-last'))}catch(e){}
+
+async function apiRemote(action,body){
+  var r=await fetchN('/api/menu',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({action:action},body||{}))});
+  var j={};try{j=await r.json()}catch(e){}
+  if(!r.ok){throw new Error(j.error||'Cannot reach the server. Check that the api folder was uploaded.')}
+  return j;
+}
+function toast(t){var el=$('#toast');el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(function(){el.hidden=true},2600)}
+function photo(i){return i.img||(i.imgv?'/api/menu?img='+i.id+'&v='+i.imgv:'')}
+function stars(r){if(!r)return '<span class="muted" style="font-size:13px">No reviews yet</span>';return '<span class="stars">★ '+r.avg.toFixed(1)+'</span> <span class="muted" style="font-size:13px">('+r.count+')</span>'}
+
+function render(){
+  $('#name').textContent=menu.settings.name||'Menu';document.title=(menu.settings.name||'Menu')+' – order and review';
+  var tg=menu.settings.tagline||'';$('#tag').textContent=tg;$('#tag').hidden=!tg;
+  var bs=menu.settings.img||(menu.settings.bannerv?'/api/menu?img=banner&v='+menu.settings.bannerv:'');
+  $('#hdr').style.backgroundImage=bs?'linear-gradient(rgba(10,40,30,.55),rgba(10,40,30,.82)),url("'+bs+'")':'';
+  $('#hdr').classList.toggle('big',!!bs);
+  if(table){$('#tbl').textContent='Table '+table;$('#tbl').hidden=false}
+  var cats=['All'].concat(menu.items.map(function(i){return i.cat}).filter(function(c,i,a){return a.indexOf(c)===i}));
+  $('#chips').innerHTML=cats.map(function(c){return '<button class="chip'+(c===cat?' on':'')+'" data-cat="'+esc(c)+'">'+esc(c)+'</button>'}).join('');
+  $('#grid').innerHTML=menu.items.filter(function(i){return cat==='All'||i.cat===cat}).map(function(i){
+    var q=cart[i.id]||0;
+    var ctl=!i.avail?'<span class="muted">Sold out</span>':q?'<div class="qty"><button data-m="'+i.id+'" aria-label="Less">−</button><b>'+q+'</b><button data-p="'+i.id+'" aria-label="More">+</button></div>':'<button class="btn pri" data-p="'+i.id+'">Add</button>';
+    return '<div class="card'+(i.avail?'':' off')+'"><div class="pic">'+(photo(i)?'<img src="'+esc(photo(i))+'" alt="'+esc(i.name)+'" loading="lazy">':(ICON[i.cat]||'🍽️'))+'</div><div class="body"><h3>'+esc(i.name)+'</h3>'+(i.desc?'<p>'+esc(i.desc)+'</p>':'')
+      +'<div>'+stars(menu.ratings[i.id])+' <button class="link" data-rev="'+i.id+'">Reviews</button></div>'
+      +'<div class="row between" style="margin-top:auto;padding-top:8px"><span class="price">'+money(i.price)+'</span>'+ctl+'</div></div></div>';
+  }).join('')||'<p class="muted">The menu is empty.</p>';
+  var n=0,t=0;menu.items.forEach(function(i){var q=cart[i.id]||0;n+=q;t+=q*i.price});
+  $('#bar').hidden=!n;$('#cnt').textContent=n+(n===1?' item':' items');$('#tot').textContent=money(t);
+}
+function setQty(id,d){var q=Math.max(0,Math.min(20,(cart[id]||0)+d));if(q)cart[id]=q;else delete cart[id];render()}
+function open(html){$('#sheet').innerHTML=html;$('#modal').hidden=false}
+function close(){$('#modal').hidden=true}
+
+/* ---------- reviews ---------- */
+var rating=0;
+async function openReviews(id){
+  var it=menu.items.find(function(x){return x.id===id});if(!it)return;rating=0;
+  open('<div class="row between"><h2>'+esc(it.name)+'</h2><button class="link" data-close>Close</button></div><div id="revList" class="muted">Loading reviews…</div>'
+   +'<h3 style="font-size:17px;margin-top:6px">Leave a review</h3><div class="star-pick" id="sp">'+[1,2,3,4,5].map(function(n){return '<button data-star="'+n+'" aria-label="'+n+' stars">★</button>'}).join('')+'</div>'
+   +'<input id="rName" placeholder="Your name (optional)" maxlength="40" value="'+esc(saved.name||'')+'"><textarea id="rText" placeholder="What did you think? (optional)" maxlength="300"></textarea>'
+   +'<p class="err" id="rErr"></p><button class="btn pri" id="rSend" data-item="'+id+'">Send review</button>');
+  try{
+    var j=await api('reviews',{item:id});
+    $('#revList').innerHTML=j.reviews.length?j.reviews.map(function(r){return '<div class="rev"><span class="stars">'+'★'.repeat(r.rating)+'</span> <b style="color:var(--ink)">'+esc(r.name)+'</b>'+(r.comment?'<div style="color:var(--ink)">'+esc(r.comment)+'</div>':'')+'</div>'}).join(''):'No reviews yet. Be the first!';
+  }catch(e){$('#revList').textContent=e.message}
+}
+async function sendReview(id){
+  if(!rating){$('#rErr').textContent='Please tap the stars to rate.';return}
+  $('#rSend').disabled=true;
+  try{
+    var name=$('#rName').value.trim();saved.name=name||saved.name;try{localStorage.setItem('mn-cust',JSON.stringify(saved))}catch(e){}
+    await api('review',{item:id,rating:rating,name:name,comment:$('#rText').value});
+    toast('Thank you for your review!');close();loadMenu();
+  }catch(e){$('#rErr').textContent=e.message;$('#rSend').disabled=false}
+}
+
+/* ---------- cart / order ---------- */
+function cur(id,def){var el=document.getElementById(id);return el&&el.value?el.value:def}
+function openCart(){
+  var lines=menu.items.filter(function(i){return cart[i.id]}),t=0;
+  open('<div class="row between"><h2>Your order</h2><button class="link" data-close>Close</button></div>'
+   +lines.map(function(i){t+=cart[i.id]*i.price;return '<div class="line"><span>'+esc(i.name)+'<br><span class="muted">'+money(i.price)+'</span></span><div class="qty"><button data-m="'+i.id+'" data-cart>−</button><b>'+cart[i.id]+'</b><button data-p="'+i.id+'" data-cart>+</button></div></div>'}).join('')
+   +'<div class="row between" style="border-top:1px solid var(--line);padding-top:10px"><b>Total</b><b>'+money(t)+'</b></div>'
+   +'<input id="oName" placeholder="Your name *" maxlength="60" autocomplete="name" value="'+esc(cur('oName',saved.name||''))+'"><input id="oPhone" placeholder="Phone number *" inputmode="tel" maxlength="20" autocomplete="tel" value="'+esc(cur('oPhone',saved.phone||''))+'">'
+   +'<input id="oTable" placeholder="Table number (optional)" maxlength="10" value="'+esc(cur('oTable',table))+'"><textarea id="oNote" placeholder="Note for the kitchen (optional)" maxlength="200">'+esc(cur('oNote',''))+'</textarea>'
+   +'<p class="err" id="oErr"></p><button class="btn gold" id="oSend">Place order</button>');
+}
+async function placeOrder(){
+  var name=$('#oName').value.trim(),phone=$('#oPhone').value.trim();
+  if(!name||!phone){$('#oErr').textContent='Please enter your name and phone number.';return}
+  $('#oSend').disabled=true;
+  saved={name:name,phone:phone};try{localStorage.setItem('mn-cust',JSON.stringify(saved))}catch(e){}
+  try{
+    var j=await api('order',{name:name,phone:phone,table:$('#oTable').value,note:$('#oNote').value,items:Object.keys(cart).map(function(id){return {id:id,qty:cart[id]}})});
+    var its=menu.items.filter(function(i){return cart[i.id]}).map(function(i){return {id:i.id,name:i.name}});
+    cart={};last={id:j.id,number:j.number,items:its};try{localStorage.setItem('mn-last',JSON.stringify(last))}catch(e){}
+    render();
+    open('<h2>Order #'+j.number+' received ✅</h2><p>Thank you, '+esc(name)+'! Reception has your order. Total: <b>'+money(j.total)+'</b>.</p><p class="muted">Keep this page open to see when your food is ready.</p><button class="btn pri" data-close>OK</button>');
+    checkTrack();
+  }catch(e){$('#oErr').textContent=e.message;$('#oSend').disabled=false}
+}
+var LABEL={new:'received by reception',preparing:'being prepared 👨‍🍳',ready:'ready! 🎉',done:'completed',cancelled:'cancelled'};
+async function checkTrack(){
+  if(!last)return;
+  try{
+    var j=await api('track',{id:last.id});
+    $('#track').hidden=false;$('#track').textContent='Order #'+j.number+' is '+LABEL[j.status];
+    if(j.status==='done'||j.status==='cancelled'){
+      if(j.status==='done'&&!$('#modal').hidden)return;
+      var fin=last;last=null;try{localStorage.removeItem('mn-last')}catch(e){}setTimeout(function(){$('#track').hidden=true},15000);
+      if(j.status==='done'&&fin&&fin.items&&fin.items.length)openReviewPrompt(fin);
+    }
+  }catch(e){if(/not found/i.test(e.message)){last=null;try{localStorage.removeItem('mn-last')}catch(x){}}}
+}
+
+/* ---------- review prompt after the order is completed ---------- */
+var rates={};
+function openReviewPrompt(o){
+  rates={};
+  open('<div class="row between"><h2>Enjoyed your food? 🍽️</h2><button class="link" data-close>Skip</button></div><p class="muted" style="margin:0">Order #'+o.number+' is complete. Tap the stars to rate each dish.</p>'
+   +o.items.map(function(i){return '<div class="rev"><b>'+esc(i.name)+'</b><div class="star-pick" data-rid="'+i.id+'">'+[1,2,3,4,5].map(function(n){return '<button data-rs="'+n+'" aria-label="'+n+' stars">★</button>'}).join('')+'</div><input data-rcid="'+i.id+'" placeholder="Comment (optional)" maxlength="300"></div>'}).join('')
+   +'<input id="pName" placeholder="Your name (optional)" maxlength="40" value="'+esc(saved.name||'')+'"><p class="err" id="pErr"></p><button class="btn pri" id="pSend">Send reviews</button>');
+}
+async function sendPrompt(){
+  var ids=Object.keys(rates);
+  if(!ids.length){$('#pErr').textContent='Tap the stars for at least one dish, or press Skip.';return}
+  $('#pSend').disabled=true;var name=$('#pName').value.trim();
+  if(name){saved.name=name;try{localStorage.setItem('mn-cust',JSON.stringify(saved))}catch(e){}}
+  try{
+    for(var k=0;k<ids.length;k++){var c=document.querySelector('[data-rcid="'+ids[k]+'"]');await api('review',{item:ids[k],rating:rates[ids[k]],name:name,comment:c?c.value:''})}
+    toast('Thank you for your reviews!');close();loadMenu();
+  }catch(e){$('#pErr').textContent=e.message;$('#pSend').disabled=false}
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click',function(e){
+  var t=e.target.closest('button');if(!t)return;
+  var d=t.dataset;
+  if(d.cat)cat=d.cat,render();
+  else if(d.p)setQty(d.p,1),d.cart!==undefined&&openCart();
+  else if(d.m)setQty(d.m,-1),d.cart!==undefined&&(Object.keys(cart).length?openCart():close());
+  else if(d.rev)openReviews(d.rev);
+  else if(d.star){rating=+d.star;document.querySelectorAll('#sp button').forEach(function(b){b.classList.toggle('on',+b.dataset.star<=rating)})}
+  else if(d.rs){var box=t.parentNode;rates[box.dataset.rid]=+d.rs;box.querySelectorAll('button').forEach(function(b){b.classList.toggle('on',+b.dataset.rs<=+d.rs)})}
+  else if(t.id==='pSend')sendPrompt();
+  else if(t.id==='rSend')sendReview(d.item);
+  else if(t.id==='oSend')placeOrder();
+  else if(t.id==='viewCart')openCart();
+  else if(d.close!==undefined)close();
+});
+$('#modal').addEventListener('click',function(e){if(e.target===this)close()});
+async function loadMenu(){
+  try{menu=await api('menu');$('#loadErr').textContent='';render()}catch(e){$('#loadErr').textContent=e.message}
+}
+loadMenu();checkTrack();setInterval(checkTrack,8000);
+</script>
+</body>
+</html>

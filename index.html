@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staff timesheet – daily report</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F3F6F9;--surface:#fff;--ink:#14202B;--muted:#5B6B7A;--line:#DCE3EA;--accent:#0E5A78;--on-accent:#fff;
+--in:#137A4B;--in-bg:#E3F4EB;--on-in:#fff;--out:#2A4D8F;--out-bg:#E6EDFA;--on-out:#fff;--late:#A8570A;--late-bg:#FCEFD9;--absent:#5F6B78;--absent-bg:#EAEEF2;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0F1720;--surface:#17212C;--ink:#E8EEF4;--muted:#9AA9B8;--line:#2A3745;--accent:#5BC0E8;--on-accent:#06222E;
+--in:#5FD39A;--in-bg:#153326;--on-in:#07281A;--out:#8FB0F0;--out-bg:#1B2A47;--on-out:#0B1B38;--late:#F2B35E;--late-bg:#3A2A12;--absent:#9AA9B8;--absent-bg:#222D39;color-scheme:dark}}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 Figtree,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
+.wrap{max-width:1040px;margin:0 auto;padding:28px 20px 56px}
+.hero{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap;padding-bottom:24px}
+.clock{font-size:clamp(46px,10vw,88px);font-weight:700;letter-spacing:-.03em;line-height:1}
+.date{color:var(--muted);margin-top:8px;font-size:16px}
+.side{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.setting{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+input,button,select{font:inherit;color:inherit}
+input,select{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:var(--ink)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sync{margin:0 0 12px;font-size:13px;color:var(--in)}.sync.warn{color:var(--late)}.sync:empty{display:none}
+.authcard{max-width:380px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:24px;display:flex;flex-direction:column;gap:12px}
+.authcard h2{margin:0;font-size:22px}.authcard p{margin:0;color:var(--muted)}.authcard input{width:100%}
+.err{color:var(--late);min-height:20px;font-size:14px}
+.summary{display:grid;grid-template-columns:repeat(5,1fr);background:var(--surface);border:1px solid var(--line);border-radius:10px}
+.summary div{padding:14px 18px;border-left:1px solid var(--line)}.summary div:first-child{border-left:0}
+.summary b{display:block;font-size:26px;font-weight:700;line-height:1.2}.summary span{font-size:13px;color:var(--muted)}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:28px 0 14px}
+.bar h2{margin:0 auto 0 0;font-size:20px;font-weight:600}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:8px 14px;cursor:pointer;font-weight:500}
+.btn:hover{border-color:var(--muted)}.btn:disabled{opacity:.4;cursor:default}
+.btn.primary{background:var(--accent);color:var(--on-accent);border-color:transparent}
+.btn.ghost{background:transparent;color:var(--muted);padding:7px 10px}
+.add{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}.add input{flex:1 1 150px;min-width:0}
+.tablebox{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-weight:500;font-size:13px;color:var(--muted);padding:12px 16px;border-bottom:1px solid var(--line)}
+td{padding:12px 16px;border-bottom:1px solid var(--line);vertical-align:middle}tr:last-child td{border-bottom:0}
+.who b{display:block;font-weight:600}.who small{color:var(--muted);display:block}
+.rm{background:none;border:0;padding:0 8px 0 0;color:var(--muted);font-size:12px;cursor:pointer;text-decoration:underline}.rm.sure{color:var(--late)}
+.chip{display:inline-block;border-radius:99px;padding:2px 10px;font-size:13px;font-weight:500;margin-right:6px}
+.chip.in{background:var(--in-bg);color:var(--in)}.chip.out{background:var(--out-bg);color:var(--out)}
+.chip.late{background:var(--late-bg);color:var(--late)}.chip.absent{background:var(--absent-bg);color:var(--absent)}
+.empty{text-align:center;color:var(--muted);padding:36px 16px}.act{white-space:nowrap}
+.fpcell{display:flex;align-items:center;gap:10px}
+.fpb{width:52px;height:52px;border-radius:50%;border:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;transition:transform .12s}
+.fpb svg{width:30px;height:30px}.fpb.in{background:var(--in);color:var(--on-in)}.fpb.out{background:var(--out);color:var(--on-out)}
+.fpb:not(:disabled):hover{transform:scale(1.07)}.fpb:not(:disabled):active{transform:scale(.92)}
+.fpb:disabled{background:var(--absent-bg);color:var(--absent);cursor:not-allowed;opacity:.65}
+.modal{position:fixed;inset:0;background:rgba(10,18,28,.55);display:flex;align-items:center;justify-content:center;padding:20px;z-index:20}
+.modal .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:22px;width:100%;max-width:340px;display:flex;flex-direction:column;gap:10px}
+.modal h2{margin:0;font-size:19px}.modal input{width:100%}.mbtns{display:flex;gap:10px;justify-content:flex-end}
+.box{margin-top:28px;padding:20px;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+.box h2{margin:0 0 4px;font-size:18px;font-weight:600}.box p{margin:0 0 12px;color:var(--muted)}
+.subrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)}.subrow .who{flex:1 1 200px}
+.qr{display:flex;gap:24px;align-items:center;flex-wrap:wrap}
+#qrcode{background:#fff;padding:10px;border-radius:8px;line-height:0}#qrcode img,#qrcode canvas{display:block}
+.qrtext{flex:1 1 260px}.qrtext label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}.qrtext input{width:100%}
+@media (max-width:640px){
+  .summary{grid-template-columns:repeat(2,1fr)}.summary div{border-left:0;border-top:1px solid var(--line)}.summary div:nth-child(-n+2){border-top:0}
+  .side{align-items:flex-start}
+  thead{display:none}tr,td{display:block}tr{padding:12px 8px;border-bottom:1px solid var(--line)}tr:last-child{border-bottom:0}
+  td{border:0;padding:6px 8px}td[data-l]{display:flex;justify-content:space-between;align-items:center;gap:12px}
+  td[data-l]::before{content:attr(data-l);color:var(--muted);font-size:13px}
+}
+@media print{.noprint{display:none!important}body{background:#fff;color:#000}.fpb{display:none}:root{--surface:#fff;--ink:#000;--muted:#444;--line:#bbb}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div><div class="clock" id="clock">--:--:--</div><div class="date" id="today"></div></div>
+    <div class="side noprint" id="side" hidden>
+      <div id="who"></div>
+      <div class="setting" id="startBox" hidden><label for="start">Work starts at (later arrivals count as late)</label><input type="time" id="start" value="08:00"></div>
+      <button class="btn" id="logout">Log out</button>
+    </div>
+  </header>
+  <p class="sync noprint" id="sync"></p>
+
+  <section class="authcard" id="auth">
+    <h2 id="aTitle">Loading…</h2><p id="aText"></p>
+    <div id="aForm" style="display:contents" hidden>
+      <input type="text" id="aUser" placeholder="Username" autocomplete="username" autocapitalize="none" aria-label="Username">
+      <input type="password" id="aPass" placeholder="Password" autocomplete="current-password" aria-label="Password">
+      <input type="password" id="aPass2" placeholder="Confirm password" autocomplete="new-password" aria-label="Confirm password" hidden>
+      <input type="password" id="aKey" placeholder="Setup key (from Vercel settings)" autocomplete="off" aria-label="Setup key" hidden>
+      <p class="err" id="aErr" role="alert"></p>
+      <button class="btn primary" id="aBtn">Log in</button>
+      <button class="rm" id="aForgot" style="align-self:flex-start">Forgot master password?</button>
+    </div>
+  </section>
+
+  <div id="main" hidden>
+    <section class="summary" id="summary"></section>
+    <div class="bar">
+      <h2 id="title">Daily report</h2>
+      <span class="noprint" style="display:contents">
+        <button class="btn" id="prev">Previous day</button>
+        <input type="date" id="date" aria-label="Report date">
+        <button class="btn" id="next">Next day</button>
+        <button class="btn" id="todayBtn">Today</button>
+        <button class="btn primary" id="print">Print report</button>
+      </span>
+    </div>
+    <div class="add noprint" id="addBox">
+      <input type="text" id="nName" placeholder="Full name" maxlength="60" aria-label="Full name">
+      <input type="text" id="nRole" placeholder="Position (optional)" maxlength="60" aria-label="Position">
+      <input type="text" id="nUser" placeholder="Username" maxlength="20" autocapitalize="none" autocomplete="off" aria-label="New username">
+      <input type="password" id="nPass" placeholder="Password (6+ characters)" autocomplete="new-password" aria-label="New password">
+      <select id="nType" aria-label="Account type"><option value="staff">Staff</option><option value="sub">Sub user</option></select>
+      <button class="btn primary" id="addBtn">Create login</button>
+    </div>
+    <div class="tablebox"><table>
+      <thead><tr><th>Staff</th><th>Check in</th><th>Check out</th><th>Hours</th><th>Status</th><th class="noprint" id="thAct">Reset</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <section class="box noprint" id="subBox">
+      <h2>Sub users</h2>
+      <p>Sub users log in to see all staff reports, fix times and print. They cannot create logins or change settings.</p>
+      <div id="subList"></div>
+    </section>
+    <section class="box qr noprint" id="qrBox">
+      <div id="qrcode" aria-label="QR code for the timesheet link"></div>
+      <div class="qrtext">
+        <h2>Scan to open the timesheet</h2>
+        <p>Staff scan this code with a phone camera, then log in with the username and password you created for them.</p>
+        <label for="qrurl">QR links to</label><input type="text" id="qrurl">
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="modal noprint" id="modal" hidden>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+    <h2 id="mTitle"></h2>
+    <input type="password" id="mKey" placeholder="Setup key" autocomplete="off" aria-label="Setup key" hidden>
+    <input type="password" id="mPw" placeholder="New password (6+ characters)" autocomplete="new-password" aria-label="New password">
+    <p class="err" id="mErr" role="alert"></p>
+    <div class="mbtns"><button class="btn" id="mCancel">Cancel</button><button class="btn primary" id="mOk">Save password</button></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+var FP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg>';
+var $=function(q){return document.querySelector(q)};
+var pad=function(n){return String(n).padStart(2,'0')};
+function toMin(t){if(!t)return null;var p=t.split(':');return +p[0]*60+ +p[1]}
+function fmtDur(m){return Math.floor(m/60)+'h '+pad(m%60)+'m'}
+function fmtDate(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function esc(t){return String(t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function fpBtn(act,id,off,label){return '<button class="fpb '+act+'" data-act="'+act+'" data-id="'+id+'"'+(off?' disabled':'')+' aria-label="'+label+'" title="'+label+'">'+FP+'</button>'}
+function note(t,warn){var n=$('#sync');n.textContent=t;n.className='sync noprint'+(warn?' warn':'')}
+
+var token=null,me=null,info={},conn='loading',errMsg='',users=[],dayLogs={},start='08:00';
+var serverToday='',viewDate=null,pending=null,resetFor=null,resetMode='pw',authMode='',busy=false;
+try{token=sessionStorage.getItem('ts-token')}catch(e){}
+var qrUrl=location.href.split('#')[0].split('?')[0];$('#qrurl').value=qrUrl;
+
+async function api(action,body){
+  var r=await fetch('/api/timesheet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({action:action,token:token},body||{}))});
+  var j={};try{j=await r.json()}catch(e){}
+  if(!r.ok){var e=new Error(j.error||'Cannot reach the server. Check that the api folder was uploaded.');e.status=r.status;throw e}
+  return j;
+}
+function checkCred(u,pw){
+  if(!/^[a-z0-9._-]{3,20}$/.test(u))return 'Username: 3–20 letters, numbers, dot, dash or underscore.';
+  if(pw.length<6)return 'Password must be at least 6 characters.';
+  return '';
+}
+
+/* ---------- views ---------- */
+function viewName(){
+  if(conn==='error')return 'error';
+  if(conn==='loading')return 'loading';
+  if(me)return 'app';
+  return info.hasMaster?'login':'setup';
+}
+function render(){
+  var v=viewName(),app=v==='app';
+  $('#main').hidden=!app;$('#auth').hidden=app;$('#side').hidden=!app;
+  if(app)renderApp();else renderAuth(v);
+}
+function renderAuth(v){
+  var t={loading:['Loading…','Connecting to the timesheet.'],error:['Can’t connect',errMsg],
+    setup:['Create master account','This account manages staff and reports. Choose a username and password, and enter the setup key you saved in Vercel.'],
+    login:['Log in','Enter your username and password.']}[v];
+  if(v!==authMode){$('#aErr').textContent='';authMode=v}
+  $('#aTitle').textContent=t[0];$('#aText').textContent=t[1];
+  $('#aForm').hidden=!(v==='login'||v==='setup');
+  $('#aPass2').hidden=$('#aKey').hidden=v!=='setup';
+  $('#aForgot').hidden=v!=='login';
+  $('#aBtn').textContent=v==='setup'?'Create master account':'Log in';
+}
+function renderApp(){
+  var master=me.role==='master',mgr=master||me.role==='sub',isToday=viewDate===serverToday,startMin=toMin(start);
+  ['#addBox','#qrBox','#startBox','#subBox'].forEach(function(q){$(q).hidden=!master});
+  ['#summary','#print','#thAct'].forEach(function(q){$(q).hidden=!mgr});
+  $('#who').textContent=me.name+(master?' (master)':mgr?' (sub user)':'');
+  if(document.activeElement!==$('#start'))$('#start').value=start;
+  var list=mgr?users.filter(function(x){return x.role==='staff'}):[me];
+  var present=0,late=0,still=0,absent=0,total=0;
+  var rows=list.map(function(p){
+    var r=dayLogs[p.id]||{in:'',out:''},i=toMin(r.in),o=toMin(r.out);
+    var dur=null,st,cls,lateChip='';
+    if(i===null){absent++;st=isToday?'Not in yet':'Absent';cls='absent'}
+    else{
+      present++;
+      if(i>startMin){late++;lateChip='<span class="chip late">Late '+(i-startMin)+' min</span>'}
+      if(o===null){still++;st=isToday?'Working':'No check-out';cls=isToday?'in':'late'}
+      else{st='Completed';cls='out';if(o>i){dur=o-i;total+=dur}else dur=-1}
+    }
+    var sure=pending===p.id,dis=mgr?'':' disabled';
+    var sub=mgr?'<small>@'+esc(p.id)+(p.position?' · '+esc(p.position):'')+'</small>':(p.position?'<small>'+esc(p.position)+'</small>':'');
+    var tools=master?'<button class="rm noprint'+(sure?' sure':'')+'" data-act="remove" data-id="'+p.id+'">'+(sure?'Confirm remove':'Remove')+'</button><button class="rm noprint" data-act="resetpw" data-id="'+p.id+'">Reset password</button>':'';
+    var clr=(mgr&&(r.in||r.out))?'<button class="btn ghost" data-act="clear" data-id="'+p.id+'">Clear</button>':'';
+    return '<tr><td class="who"><b>'+esc(p.name)+'</b>'+sub+tools+'</td>'
+      +'<td data-l="Check in"><div class="fpcell">'+fpBtn('in',p.id,!isToday||i!==null,'Check in')+'<input type="time" data-f="in" data-id="'+p.id+'" value="'+r.in+'"'+dis+' aria-label="Check in time for '+esc(p.name)+'"></div></td>'
+      +'<td data-l="Check out"><div class="fpcell">'+fpBtn('out',p.id,!isToday||i===null||o!==null,'Check out')+'<input type="time" data-f="out" data-id="'+p.id+'" value="'+r.out+'"'+dis+' aria-label="Check out time for '+esc(p.name)+'"></div></td>'
+      +'<td data-l="Hours">'+(dur===null?'—':dur<0?'Check times':fmtDur(dur))+'</td>'
+      +'<td data-l="Status"><span><span class="chip '+cls+'">'+st+'</span>'+lateChip+'</span></td>'
+      +(mgr?'<td class="act noprint">'+clr+'</td>':'')+'</tr>';
+  }).join('');
+  $('#rows').innerHTML=rows||'<tr><td class="empty" colspan="6">No staff logins yet. Create one above.</td></tr>';
+  $('#summary').innerHTML='<div><b>'+present+'</b><span>Present</span></div><div><b>'+late+'</b><span>Late arrivals</span></div><div><b>'+still+'</b><span>'+(isToday?'Still in':'No check-out')+'</span></div><div><b>'+absent+'</b><span>Absent</span></div><div><b>'+fmtDur(total)+'</b><span>Hours logged</span></div>';
+  var d=viewDate.split('-');
+  $('#title').textContent=(mgr?'Daily report':'My timesheet')+' – '+new Date(+d[0],+d[1]-1,+d[2]).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  $('#date').value=viewDate;$('#date').max=serverToday;$('#next').disabled=viewDate>=serverToday;
+  if(master){
+    var subs=users.filter(function(x){return x.role==='sub'});
+    $('#subList').innerHTML=subs.length?subs.map(function(p){
+      var sure=pending===p.id;
+      return '<div class="subrow"><div class="who"><b>'+esc(p.name)+'</b><small>@'+esc(p.id)+(p.position?' · '+esc(p.position):'')+'</small></div>'
+        +'<button class="rm" data-act="remove" data-id="'+p.id+'">'+(sure?'Confirm remove':'Remove')+'</button>'
+        +'<button class="rm" data-act="resetpw" data-id="'+p.id+'">Reset password</button></div>';
+    }).join(''):'<div class="subrow"><span style="color:var(--muted)">No sub users yet. Choose “Sub user” above and press Create login.</span></div>';
+  }
+}
+
+/* ---------- data ---------- */
+async function refresh(){
+  try{
+    var d=await api('data',{date:viewDate});
+    me=d.me;users=d.users;dayLogs=d.logs;start=d.settings.start||'08:00';serverToday=d.now.date;
+    if(!viewDate)viewDate=serverToday;
+    if(d.settings.qrUrl&&document.activeElement!==$('#qrurl')&&$('#qrurl').value!==d.settings.qrUrl){qrUrl=d.settings.qrUrl;$('#qrurl').value=qrUrl;makeQR()}
+    render();
+  }catch(e){
+    if(e.status===401)logout();else note('Can’t reach the server. '+e.message,true);
+  }
+}
+async function act(action,body,msg){
+  if(busy)return;busy=true;
+  try{await api(action,body);note(msg||'')}catch(e){note(e.message,true)}
+  busy=false;await refresh();
+}
+function logout(){
+  me=null;token=null;try{sessionStorage.removeItem('ts-token')}catch(e){}
+  render();
+}
+function saveToken(t){token=t;try{sessionStorage.setItem('ts-token',t)}catch(e){}}
+async function doAuth(){
+  var u=$('#aUser').value.trim().toLowerCase(),pw=$('#aPass').value,err=$('#aErr'),setup=authMode==='setup';
+  if(setup){
+    var m=checkCred(u,pw);if(m){err.textContent=m;return}
+    if(pw!==$('#aPass2').value){err.textContent='The two passwords do not match.';return}
+  }
+  err.textContent='';$('#aBtn').disabled=true;
+  try{
+    var j=await api(setup?'setup':'login',setup?{username:u,password:pw,key:$('#aKey').value}:{username:u,password:pw});
+    saveToken(j.token);info.hasMaster=true;viewDate=null;
+    ['#aPass','#aPass2','#aKey'].forEach(function(q){$(q).value=''});
+    await refresh();
+  }catch(e){err.textContent=e.message}
+  $('#aBtn').disabled=false;
+}
+async function addUser(){
+  var name=$('#nName').value.trim(),pos=$('#nRole').value.trim(),u=$('#nUser').value.trim().toLowerCase(),pw=$('#nPass').value,type=$('#nType').value;
+  if(!name){$('#nName').focus();return}
+  var m=checkCred(u,pw);if(m){note(m,true);return}
+  try{
+    await api('createUser',{name:name,position:pos,username:u,password:pw,type:type});
+    ['#nName','#nRole','#nUser','#nPass'].forEach(function(q){$(q).value=''});
+    note('Created '+(type==='sub'?'sub user':'staff')+' login for '+name+'. Username: '+u);
+    await refresh();$('#nName').focus();
+  }catch(e){note(e.message,true)}
+}
+
+/* ---------- password modal ---------- */
+function openModal(mode,id){
+  resetMode=mode;resetFor=id||null;
+  var p=users.find(function(x){return x.id===id});
+  $('#mTitle').textContent=mode==='recover'?'Reset master password':'New password for '+(p?p.name:'');
+  $('#mKey').hidden=mode!=='recover';$('#mKey').value='';$('#mPw').value='';$('#mErr').textContent='';
+  $('#modal').hidden=false;(mode==='recover'?$('#mKey'):$('#mPw')).focus();
+}
+function closeModal(){$('#modal').hidden=true}
+async function doModal(){
+  var pw=$('#mPw').value;
+  if(pw.length<6){$('#mErr').textContent='Password must be at least 6 characters.';return}
+  try{
+    if(resetMode==='recover')await api('recover',{key:$('#mKey').value,password:pw});
+    else await api('resetPassword',{user:resetFor,password:pw});
+    closeModal();note('Password updated.');
+  }catch(e){$('#mErr').textContent=e.message}
+}
+
+/* ---------- navigation ---------- */
+function go(d){viewDate=d;refresh()}
+function shift(n){
+  var p=viewDate.split('-'),f=fmtDate(new Date(+p[0],+p[1]-1,+p[2]+n));
+  if(f<=serverToday)go(f);
+}
+function makeQR(){
+  var box=$('#qrcode'),u=$('#qrurl').value.trim();
+  if(u&&!/^https?:\/\//i.test(u))u='https://'+u;
+  box.innerHTML='';
+  if(!u||typeof QRCode==='undefined'){box.textContent=u?'QR code could not load.':'Enter a link.';return}
+  try{new QRCode(box,{text:u,width:176,height:176,colorDark:'#000000',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M})}catch(e){box.textContent='Link is too long for a QR code.'}
+}
+function saveSettings(){act('saveSettings',{start:start,qrUrl:qrUrl===location.href.split('#')[0].split('?')[0]?'':qrUrl})}
+
+/* ---------- events ---------- */
+function onRowAction(e){
+  var b=e.target.closest('button[data-act]');if(!b)return;
+  var id=b.dataset.id,a=b.dataset.act,master=me&&me.role==='master',mgr=me&&me.role!=='staff';
+  if(a==='in'||a==='out')act('punch',{type:a});
+  else if(a==='clear'&&mgr)act('clear',{user:id,date:viewDate});
+  else if(a==='resetpw'&&master)openModal('pw',id);
+  else if(a==='remove'&&master){
+    if(pending===id){pending=null;act('removeUser',{user:id},'Account removed.')}
+    else{pending=id;render();setTimeout(function(){pending=null;if(me)render()},3000)}
+  }
+}
+$('#rows').addEventListener('click',onRowAction);
+$('#subList').addEventListener('click',onRowAction);
+$('#rows').addEventListener('change',function(e){
+  var t=e.target;
+  if(t.dataset&&t.dataset.f&&me&&me.role!=='staff')act('setTime',{user:t.dataset.id,date:viewDate,field:t.dataset.f,value:t.value});
+});
+$('#aBtn').addEventListener('click',doAuth);
+['#aUser','#aPass','#aPass2','#aKey'].forEach(function(q){$(q).addEventListener('keydown',function(e){if(e.key==='Enter')doAuth()})});
+$('#aForgot').addEventListener('click',function(){openModal('recover')});
+$('#logout').addEventListener('click',logout);
+$('#addBtn').addEventListener('click',addUser);
+['#nName','#nRole','#nUser','#nPass'].forEach(function(q){$(q).addEventListener('keydown',function(e){if(e.key==='Enter')addUser()})});
+$('#mOk').addEventListener('click',doModal);
+$('#mCancel').addEventListener('click',closeModal);
+['#mPw','#mKey'].forEach(function(q){$(q).addEventListener('keydown',function(e){if(e.key==='Enter')doModal();if(e.key==='Escape')closeModal()})});
+$('#prev').addEventListener('click',function(){shift(-1)});
+$('#next').addEventListener('click',function(){shift(1)});
+$('#todayBtn').addEventListener('click',function(){go(serverToday)});
+$('#date').addEventListener('change',function(e){go(e.target.value||serverToday)});
+$('#start').addEventListener('change',function(e){start=e.target.value||'08:00';saveSettings()});
+$('#qrurl').addEventListener('input',function(e){qrUrl=e.target.value;makeQR()});
+$('#qrurl').addEventListener('change',saveSettings);
+$('#print').addEventListener('click',function(){window.print()});
+
+function tick(){
+  var d=new Date();
+  $('#clock').textContent=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+  $('#today').textContent=d.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+}
+
+/* ---------- start ---------- */
+async function boot(){
+  try{
+    var s=await api('status');
+    if(!s.configured)throw new Error('The database is not connected yet. Add Upstash Redis to this Vercel project (see README).');
+    info=s;
+    if(token)await refresh();
+    conn='ready';render();
+  }catch(e){conn='error';errMsg=e.message;render()}
+}
+tick();setInterval(tick,1000);makeQR();render();boot();
+setInterval(function(){if(me&&!document.hidden&&$('#modal').hidden&&!busy)refresh()},15000);
+</script>
+</body>
+</html>
